@@ -1,19 +1,30 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { actionError, type ActionResponse } from "@/server/action-response";
+import { actionError, assertActionSuccess, type ActionResponse } from "@/server/action-response";
 import { requirePermission } from "@/server/auth";
-import { assignUserRole, createTeamMember, generatePasswordResetLink, setTeamMemberActive } from "@/repositories/team";
+import { assignUserRoles, createTeamMember, generatePasswordResetLink, setTeamMemberActive } from "@/repositories/team";
 import { assignRoleSchema, inviteUserSchema, resetPasswordSchema, teamActiveSchema } from "@/validations/team";
 
 export async function createTeamMemberAction(_: ActionResponse, formData: FormData): Promise<ActionResponse<{ id: string }>> {
   try {
     await requirePermission("team.manage");
-    const parsed = inviteUserSchema.safeParse(Object.fromEntries(formData));
+    const parsed = inviteUserSchema.safeParse({
+      email: formData.get("email"),
+      fullName: formData.get("fullName"),
+      roleKeys: formData.getAll("roleKeys")
+    });
     if (!parsed.success) return { ok: false, error: "Check the form fields.", fieldErrors: parsed.error.flatten().fieldErrors };
-    const user = await createTeamMember(parsed.data);
+    const result = await createTeamMember(parsed.data);
     revalidatePath("/team");
-    return { ok: true, data: user, message: "Team member created." };
+    if (!result.onboardingEmailSent) {
+      return {
+        ok: true,
+        data: { id: result.id },
+        message: "Team member created, but onboarding email could not be sent. Use Password reset to resend setup link."
+      };
+    }
+    return { ok: true, data: { id: result.id }, message: "Team member created. Password setup email sent." };
   } catch (error) {
     return actionError(error);
   }
@@ -46,11 +57,22 @@ export async function generatePasswordResetAction(_: ActionResponse, formData: F
 export async function assignRoleAction(formData: FormData): Promise<ActionResponse> {
   try {
     await requirePermission("team.manage");
-    const parsed = assignRoleSchema.parse(Object.fromEntries(formData));
-    await assignUserRole(parsed);
+    const parsed = assignRoleSchema.parse({
+      userId: formData.get("userId"),
+      roleKeys: formData.getAll("roleKeys")
+    });
+    await assignUserRoles(parsed);
     revalidatePath("/team");
     return { ok: true };
   } catch (error) {
     return actionError(error);
   }
+}
+
+export async function setTeamMemberActiveSubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await setTeamMemberActiveAction(formData));
+}
+
+export async function assignRoleSubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await assignRoleAction(formData));
 }

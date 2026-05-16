@@ -6,6 +6,7 @@ import { createSiteVisitAction } from "@/app/actions/visits";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { VisitActivitiesField } from "@/modules/visits/activities-field";
 import type { ActionResponse } from "@/server/action-response";
 
 export function SiteVisitForm({ projectOptions }: { projectOptions: { id: string; label: string }[] }) {
@@ -26,7 +27,7 @@ export function SiteVisitForm({ projectOptions }: { projectOptions: { id: string
       </Select>
       <Input name="visitDate" type="date" required />
       <Input name="visitTime" type="time" />
-      <Input name="activities" placeholder="Activities, comma separated" className="md:col-span-2" />
+      <VisitActivitiesField name="activities" />
       <Textarea name="notes" placeholder="Visit notes" className="md:col-span-2" />
       {!state.ok ? <p className="text-sm text-red-600 dark:text-red-400 md:col-span-2">{state.error}</p> : null}
       <SubmitButton />

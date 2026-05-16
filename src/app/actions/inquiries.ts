@@ -1,19 +1,32 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { actionError, type ActionResponse } from "@/server/action-response";
+import { actionError, assertActionSuccess, type ActionResponse } from "@/server/action-response";
 import { requirePermission } from "@/server/auth";
 import { completeFollowup, createFollowup, createInquiry, updateInquiry, updateInquiryStage } from "@/repositories/inquiries";
 import { writeActivity } from "@/repositories/activity";
 import { confirmInquiryOrder } from "@/services/orders";
 import { completeFollowupSchema, confirmOrderSchema, createInquirySchema, followupSchema, inquiryStageSchema, updateInquirySchema } from "@/validations/inquiries";
+import { FOLLOWUP_TYPE_OPTIONS, INQUIRY_SOURCE_OPTIONS, PRODUCT_INTEREST_OPTIONS, QUOTATION_STATUS_OPTIONS } from "@/lib/form-options";
+import { toOptionalCanonicalOption, normalizeFreeText } from "@/lib/normalize-option";
 
 export async function createInquiryAction(_: ActionResponse, formData: FormData): Promise<ActionResponse<{ id: string }>> {
   try {
     const user = await requirePermission("sales.write");
     const parsed = createInquirySchema.safeParse(Object.fromEntries(formData));
     if (!parsed.success) return { ok: false, error: "Check the form fields.", fieldErrors: parsed.error.flatten().fieldErrors };
-    const inquiry = await createInquiry({ ...parsed.data, createdBy: user.id });
+    const productInterest = toOptionalCanonicalOption(parsed.data.productInterest, PRODUCT_INTEREST_OPTIONS);
+    const source = toOptionalCanonicalOption(parsed.data.source, INQUIRY_SOURCE_OPTIONS);
+    const productInterestOther = String(formData.get("productInterestOtherSelected") ?? "false") === "true";
+    const sourceOther = String(formData.get("sourceOtherSelected") ?? "false") === "true";
+    if (productInterestOther && !productInterest) {
+      return { ok: false, error: "Check the form fields.", fieldErrors: { productInterest: ["Enter product interest for Other."] } };
+    }
+    if (sourceOther && !source) {
+      return { ok: false, error: "Check the form fields.", fieldErrors: { source: ["Enter source for Other."] } };
+    }
+
+    const inquiry = await createInquiry({ ...parsed.data, productInterest, source, createdBy: user.id });
     await writeActivity({
       entityType: "inquiry",
       entityId: inquiry.id,
@@ -42,6 +55,11 @@ export async function updateInquiryStageAction(formData: FormData): Promise<Acti
       userId: user.id
     });
     revalidatePath("/sales");
+    revalidatePath(`/sales/${parsed.inquiryId}`);
+    revalidatePath("/dashboard");
+    if (parsed.stage === "lost" || parsed.stage === "archived" || parsed.stage === "new_inquiry") {
+      revalidatePath("/archive");
+    }
     return { ok: true, message: "Stage updated." };
   } catch (error) {
     return actionError(error);
@@ -53,7 +71,23 @@ export async function updateInquiryAction(_: ActionResponse, formData: FormData)
     const user = await requirePermission("sales.write");
     const parsed = updateInquirySchema.safeParse(Object.fromEntries(formData));
     if (!parsed.success) return { ok: false, error: "Check the form fields.", fieldErrors: parsed.error.flatten().fieldErrors };
-    await updateInquiry({ ...parsed.data, updatedBy: user.id });
+    const productInterest = toOptionalCanonicalOption(parsed.data.productInterest, PRODUCT_INTEREST_OPTIONS);
+    const source = toOptionalCanonicalOption(parsed.data.source, INQUIRY_SOURCE_OPTIONS);
+    const quotationStatus = toOptionalCanonicalOption(parsed.data.quotationStatus, QUOTATION_STATUS_OPTIONS);
+    const productInterestOther = String(formData.get("productInterestOtherSelected") ?? "false") === "true";
+    const sourceOther = String(formData.get("sourceOtherSelected") ?? "false") === "true";
+    const quotationStatusOther = String(formData.get("quotationStatusOtherSelected") ?? "false") === "true";
+    if (productInterestOther && !productInterest) {
+      return { ok: false, error: "Check the form fields.", fieldErrors: { productInterest: ["Enter product interest for Other."] } };
+    }
+    if (sourceOther && !source) {
+      return { ok: false, error: "Check the form fields.", fieldErrors: { source: ["Enter source for Other."] } };
+    }
+    if (quotationStatusOther && !quotationStatus) {
+      return { ok: false, error: "Check the form fields.", fieldErrors: { quotationStatus: ["Enter quotation status for Other."] } };
+    }
+
+    await updateInquiry({ ...parsed.data, productInterest, source, quotationStatus, updatedBy: user.id });
     await writeActivity({
       entityType: "inquiry",
       entityId: parsed.data.inquiryId,
@@ -74,7 +108,11 @@ export async function createFollowupAction(_: ActionResponse, formData: FormData
     const user = await requirePermission("sales.write");
     const parsed = followupSchema.safeParse(Object.fromEntries(formData));
     if (!parsed.success) return { ok: false, error: "Check the form fields.", fieldErrors: parsed.error.flatten().fieldErrors };
-    const followup = await createFollowup({ ...parsed.data, userId: user.id });
+    const type = canonicalizeFollowupType(parsed.data.type);
+    if (!type) {
+      return { ok: false, error: "Check the form fields.", fieldErrors: { type: ["Follow-up type is required."] } };
+    }
+    const followup = await createFollowup({ ...parsed.data, type, userId: user.id });
     await writeActivity({
       entityType: "inquiry",
       entityId: parsed.data.inquiryId,
@@ -83,10 +121,18 @@ export async function createFollowupAction(_: ActionResponse, formData: FormData
       userId: user.id
     });
     revalidatePath(`/sales/${parsed.data.inquiryId}`);
+    revalidatePath("/sales");
     return { ok: true, data: followup, message: "Follow-up added." };
   } catch (error) {
     return actionError(error);
   }
+}
+
+function canonicalizeFollowupType(value: string | null | undefined) {
+  const normalized = normalizeFreeText(value).toLowerCase().replace(/\s+/g, "_");
+  if (!normalized) return "";
+  const option = FOLLOWUP_TYPE_OPTIONS.find((item) => item.toLowerCase() === normalized);
+  return option ?? normalized;
 }
 
 export async function completeFollowupAction(formData: FormData): Promise<ActionResponse> {
@@ -102,6 +148,7 @@ export async function completeFollowupAction(formData: FormData): Promise<Action
       userId: user.id
     });
     revalidatePath(`/sales/${parsed.inquiryId}`);
+    revalidatePath("/sales");
     return { ok: true };
   } catch (error) {
     return actionError(error);
@@ -114,10 +161,23 @@ export async function confirmOrderAction(formData: FormData): Promise<ActionResp
     const parsed = confirmOrderSchema.parse(Object.fromEntries(formData));
     const result = await confirmInquiryOrder({ inquiryId: parsed.inquiryId, userId: user.id });
     revalidatePath("/sales");
+    revalidatePath(`/sales/${parsed.inquiryId}`);
     revalidatePath("/operations");
     revalidatePath("/dashboard");
     return { ok: true, data: result, message: `Order ${result.orderCode} confirmed.` };
   } catch (error) {
     return actionError(error);
   }
+}
+
+export async function updateInquiryStageSubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await updateInquiryStageAction(formData));
+}
+
+export async function confirmOrderSubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await confirmOrderAction(formData));
+}
+
+export async function completeFollowupSubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await completeFollowupAction(formData));
 }

@@ -2,8 +2,8 @@ import { PageHeader } from "@/components/erp/page-header";
 import { WorkflowStepper } from "@/components/erp/workflow-stepper";
 import { Timeline } from "@/components/erp/timeline";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { FileList } from "@/modules/files/file-list";
 import { FileUploadForm } from "@/modules/files/file-upload-form";
+import { ProjectFilesTabs } from "@/modules/operations/project-files-tabs";
 import { SupervisorAssignmentForm } from "@/modules/operations/supervisor-form";
 import { WorkflowStepForm } from "@/modules/operations/workflow-step-form";
 import { listActivity } from "@/repositories/activity";
@@ -16,6 +16,9 @@ export default async function OperationDetailPage({ params }: { params: Promise<
   await requirePermission("operations.read");
   const { id } = await params;
   const [steps, activity, files, supervisors] = await Promise.all([listProjectWorkflow(id), listActivity("project", id), listLinkedFiles("project", id), listActiveUsers("Supervisor")]);
+  const closingBlockers = steps
+    .filter((step) => step.isRequired && step.key !== "job_closed" && step.status !== "completed" && step.status !== "skipped")
+    .map((step) => step.name);
 
   return (
     <main>
@@ -35,7 +38,7 @@ export default async function OperationDetailPage({ params }: { params: Promise<
             <CardTitle>Update steps</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {steps.map((step) => <WorkflowStepForm key={step.id} projectId={id} step={step} />)}
+            {steps.map((step) => <WorkflowStepForm key={step.id} projectId={id} step={step} closingBlockers={step.key === "job_closed" ? closingBlockers : []} />)}
           </CardContent>
         </Card>
         <Card>
@@ -44,7 +47,7 @@ export default async function OperationDetailPage({ params }: { params: Promise<
           </CardHeader>
           <CardContent className="space-y-4">
             <FileUploadForm ownerType="project" ownerId={id} label="Measurement, procurement, or execution file" />
-            <FileList files={files} />
+            <ProjectFilesTabs files={files} steps={steps} />
           </CardContent>
         </Card>
         <Timeline items={activity} />

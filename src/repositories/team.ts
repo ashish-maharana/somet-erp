@@ -7,13 +7,14 @@ export type TeamMemberItem = {
   phone: string | null;
   isActive: boolean;
   roles: string[];
+  roleKeys: RoleKey[];
 };
 
 export async function listTeamMembers() {
   const supabase = getRepositoryClient();
   const { data, error } = await supabase
     .from("erp_profiles")
-    .select("id, full_name, phone, is_active, erp_user_roles(erp_roles(name))")
+    .select("id, full_name, phone, is_active, erp_user_roles(erp_roles(key, name))")
     .order("full_name", { ascending: true })
     .returns<
       {
@@ -21,7 +22,7 @@ export async function listTeamMembers() {
         full_name: string;
         phone: string | null;
         is_active: boolean;
-        erp_user_roles: { erp_roles: { name: string } | null }[] | null;
+        erp_user_roles: { erp_roles: { key: string; name: string } | null }[] | null;
       }[]
     >();
   throwIfError(error);
@@ -31,7 +32,8 @@ export async function listTeamMembers() {
       fullName: row.full_name,
       phone: row.phone,
       isActive: row.is_active,
-      roles: row.erp_user_roles?.flatMap((role) => (role.erp_roles?.name ? [role.erp_roles.name] : [])) ?? []
+      roles: row.erp_user_roles?.flatMap((role) => (role.erp_roles?.name ? [role.erp_roles.name] : [])) ?? [],
+      roleKeys: (row.erp_user_roles?.flatMap((role) => (role.erp_roles?.key ? [role.erp_roles.key] : [])) ?? []) as RoleKey[]
     })
   );
 }
@@ -43,10 +45,13 @@ export async function listActiveUsers(roleName?: string) {
     .map((user): UserOption => ({ id: user.id, fullName: user.fullName, roles: user.roles }));
 }
 
-export async function createTeamMember(input: { email: string; fullName: string; roleKey: RoleKey }) {
+export async function createTeamMember(input: { email: string; fullName: string; roleKeys: RoleKey[] }) {
   const supabase = getRepositoryClient();
+  const email = input.email.trim();
+  if (!email) throw new Error("Email is required.");
+
   const { data: authUser, error: authError } = await supabase.auth.admin.createUser({
-    email: input.email,
+    email,
     email_confirm: true
   });
   throwIfError(authError);
@@ -58,16 +63,23 @@ export async function createTeamMember(input: { email: string; fullName: string;
   });
   throwIfError(profileError);
 
-  const { data: role, error: roleError } = await supabase.from("erp_roles").select("id").eq("key", input.roleKey).single();
-  throwIfError(roleError);
-  if (!role) throw new Error("Role could not be found.");
+  const { data: roles, error: rolesError } = await supabase.from("erp_roles").select("id, key").in("key", input.roleKeys);
+  throwIfError(rolesError);
+  const roleIds = (roles ?? []).map((row) => row.id);
+  if (roleIds.length !== input.roleKeys.length) throw new Error("One or more selected roles could not be found.");
 
-  const { error: assignError } = await supabase.from("erp_user_roles").insert({
-    user_id: authUser.user.id,
-    role_id: role.id
-  });
+  const { error: assignError } = await supabase.from("erp_user_roles").insert(roleIds.map((roleId) => ({ user_id: authUser.user.id, role_id: roleId })));
   throwIfError(assignError);
-  return { id: authUser.user.id };
+
+  let onboardingEmailSent = true;
+  let onboardingError: string | null = null;
+  const { error: recoveryError } = await supabase.auth.resetPasswordForEmail(email);
+  if (recoveryError) {
+    onboardingEmailSent = false;
+    onboardingError = recoveryError.message;
+  }
+
+  return { id: authUser.user.id, onboardingEmailSent, onboardingError };
 }
 
 export async function setTeamMemberActive(userId: string, isActive: boolean) {
@@ -78,17 +90,32 @@ export async function setTeamMemberActive(userId: string, isActive: boolean) {
   throwIfError(error);
 }
 
-export async function assignUserRole(input: { userId: string; roleKey: RoleKey }) {
+export async function assignUserRoles(input: { userId: string; roleKeys: RoleKey[] }) {
   const supabase = getRepositoryClient();
-  const { data: role, error: roleError } = await supabase.from("erp_roles").select("id").eq("key", input.roleKey).single();
-  throwIfError(roleError);
-  if (!role) throw new Error("Role could not be found.");
+  const uniqueRoleKeys = Array.from(new Set(input.roleKeys));
+  const { data: roles, error: rolesError } = await supabase.from("erp_roles").select("id, key").in("key", uniqueRoleKeys);
+  throwIfError(rolesError);
+  const selectedRoleIds = (roles ?? []).map((row) => row.id);
+  if (selectedRoleIds.length !== uniqueRoleKeys.length) throw new Error("One or more selected roles could not be found.");
 
-  const { error: clearError } = await supabase.from("erp_user_roles").delete().eq("user_id", input.userId);
-  throwIfError(clearError);
+  const notInList = `(${selectedRoleIds.join(",")})`;
+  const { error: deleteError } = await supabase.from("erp_user_roles").delete().eq("user_id", input.userId).not("role_id", "in", notInList);
+  throwIfError(deleteError);
 
-  const { error } = await supabase.from("erp_user_roles").insert({ user_id: input.userId, role_id: role.id });
-  throwIfError(error);
+  const { data: currentRows, error: currentError } = await supabase
+    .from("erp_user_roles")
+    .select("role_id")
+    .eq("user_id", input.userId)
+    .in("role_id", selectedRoleIds)
+    .returns<{ role_id: string }[]>();
+  throwIfError(currentError);
+
+  const currentRoleIds = new Set((currentRows ?? []).map((row) => row.role_id));
+  const missingRoleIds = selectedRoleIds.filter((id) => !currentRoleIds.has(id));
+  if (missingRoleIds.length > 0) {
+    const { error: insertError } = await supabase.from("erp_user_roles").insert(missingRoleIds.map((roleId) => ({ user_id: input.userId, role_id: roleId })));
+    throwIfError(insertError);
+  }
 }
 
 export async function generatePasswordResetLink(email: string) {

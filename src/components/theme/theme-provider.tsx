@@ -43,8 +43,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const theme = useSyncExternalStore(subscribeToTheme, getStoredTheme, () => "system" as Theme);
   const resolvedTheme = resolveTheme(theme);
 
+  function writeThemeCookies(themeValue: Theme, resolved: "light" | "dark") {
+    document.cookie = `somet-theme=${encodeURIComponent(themeValue)}; path=/; max-age=31536000; samesite=lax`;
+    document.cookie = `somet-theme-resolved=${resolved}; path=/; max-age=31536000; samesite=lax`;
+  }
+
   useEffect(() => {
     document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
+    writeThemeCookies(theme, resolvedTheme);
   }, [resolvedTheme]);
 
   const value = useMemo<ThemeContextValue>(
@@ -54,6 +60,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setTheme(nextTheme) {
         const nextResolved = resolveTheme(nextTheme);
         localStorage.setItem("somet-theme", nextTheme);
+        writeThemeCookies(nextTheme, nextResolved);
         document.documentElement.classList.toggle("dark", nextResolved === "dark");
         window.dispatchEvent(new Event("somet-theme-change"));
       }

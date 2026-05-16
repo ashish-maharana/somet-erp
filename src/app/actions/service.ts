@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { actionError, type ActionResponse } from "@/server/action-response";
+import { actionError, assertActionSuccess, type ActionResponse } from "@/server/action-response";
 import { requirePermission } from "@/server/auth";
 import { assignServiceRequest, completeServiceVisit, createServiceRequest, createServiceVisit, updateServiceStatus } from "@/repositories/service";
 import { createNotification } from "@/repositories/notifications";
@@ -15,6 +15,7 @@ export async function createServiceRequestAction(_: ActionResponse, formData: Fo
     if (!parsed.success) return { ok: false, error: "Check the form fields.", fieldErrors: parsed.error.flatten().fieldErrors };
     const request = await createServiceRequest({
       projectId: parsed.data.projectId || undefined,
+      clientId: parsed.data.clientId || undefined,
       clientNameManual: parsed.data.clientNameManual,
       issueDescription: parsed.data.issueDescription,
       urgency: parsed.data.urgency,
@@ -77,6 +78,7 @@ export async function createServiceVisitAction(_: ActionResponse, formData: Form
       description: `Service visit scheduled for ${parsed.data.scheduledDate}.`,
       userId: user.id
     });
+    revalidatePath("/service");
     revalidatePath(`/service/${parsed.data.serviceRequestId}`);
     return { ok: true, data: visit };
   } catch (error) {
@@ -96,6 +98,7 @@ export async function completeServiceVisitAction(formData: FormData): Promise<Ac
       description: "Service visit completed and next service due recalculated.",
       userId: user.id
     });
+    revalidatePath("/service");
     revalidatePath(`/service/${parsed.serviceRequestId}`);
     revalidatePath("/dashboard");
     return { ok: true };
@@ -122,4 +125,16 @@ export async function updateServiceStatusAction(formData: FormData): Promise<Act
   } catch (error) {
     return actionError(error);
   }
+}
+
+export async function assignServiceSubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await assignServiceAction(formData));
+}
+
+export async function completeServiceVisitSubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await completeServiceVisitAction(formData));
+}
+
+export async function updateServiceStatusSubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await updateServiceStatusAction(formData));
 }

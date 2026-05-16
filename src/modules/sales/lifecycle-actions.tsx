@@ -1,5 +1,6 @@
-import { updateInquiryStageAction } from "@/app/actions/inquiries";
-import { Button } from "@/components/ui/button";
+import { updateInquiryStageSubmit } from "@/app/actions/inquiries";
+import { FormSubmitButton } from "@/components/ui/form-submit-button";
+import { isUuid } from "@/lib/uuid";
 import type { InquiryDetail, InquiryStage } from "@/types/erp";
 
 const transitions: { stage: InquiryStage; label: string }[] = [
@@ -11,20 +12,22 @@ const transitions: { stage: InquiryStage; label: string }[] = [
 ];
 
 export function InquiryLifecycleActions({ inquiry }: { inquiry: InquiryDetail }) {
-  async function updateStage(formData: FormData) {
-    "use server";
-    await updateInquiryStageAction(formData);
+  if (!isUuid(inquiry.id)) {
+    return <p className="text-xs text-amber-700 dark:text-amber-400">Stage actions unavailable: invalid inquiry ID</p>;
   }
 
   return (
     <div className="flex flex-wrap gap-2">
       {transitions.map((transition) => (
-        <form key={transition.stage} action={updateStage}>
+        <form key={transition.stage} action={updateInquiryStageSubmit}>
           <input type="hidden" name="inquiryId" value={inquiry.id} />
           <input type="hidden" name="stage" value={transition.stage} />
-          <Button variant={inquiry.stage === transition.stage ? "primary" : "secondary"} disabled={inquiry.stage === transition.stage}>
-            {transition.label}
-          </Button>
+          <FormSubmitButton
+            variant={inquiry.stage === transition.stage ? "primary" : "secondary"}
+            disabled={inquiry.stage === transition.stage}
+            idleLabel={transition.label}
+            pendingLabel="Updating..."
+          />
         </form>
       ))}
     </div>

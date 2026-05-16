@@ -18,7 +18,7 @@ export function Sidebar({ user }: { user: CurrentUser }) {
 
   return (
     <aside className="hidden w-72 shrink-0 border-r border-zinc-200/80 bg-white/80 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/80 md:sticky md:top-0 md:flex md:h-screen md:flex-col">
-      <div className="border-b border-zinc-100 p-5 dark:border-zinc-900">
+      <div className="flex h-16 items-center border-b border-zinc-100 px-5 dark:border-zinc-900">
         <div className="flex items-center gap-3">
           <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-sm font-bold text-white shadow-sm shadow-violet-950/10 dark:text-zinc-950">S</div>
           <div>

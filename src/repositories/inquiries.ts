@@ -1,4 +1,5 @@
 import { getRepositoryClient, throwIfError } from "@/repositories/base";
+import { toPageResult, type PageResult } from "@/lib/pagination";
 import type { FollowupItem, InquiryDetail, InquiryListItem, InquiryStage } from "@/types/erp";
 
 type InquiryRow = {
@@ -226,11 +227,28 @@ export async function listFollowups(inquiryId: string) {
 
 export async function updateInquiryStage(inquiryId: string, stage: InquiryStage, userId: string) {
   const supabase = getRepositoryClient();
+  const { data: current, error: currentError } = await supabase
+    .from("erp_inquiries")
+    .select("stage")
+    .eq("id", inquiryId)
+    .single()
+    .returns<{ stage: InquiryStage } | null>();
+  throwIfError(currentError);
+  if (!current) throw new Error("Inquiry not found.");
+  if (current.stage === stage) return;
+
   const { error } = await supabase
     .from("erp_inquiries")
     .update({ stage, updated_by: userId, updated_at: new Date().toISOString() })
     .eq("id", inquiryId);
   throwIfError(error);
+}
+
+export async function listInquiriesPage(params: { page: number; pageSize: number; stage?: InquiryStage; search?: string }): Promise<PageResult<InquiryListItem>> {
+  const rows = await listInquiries({ stage: params.stage, search: params.search });
+  const start = (params.page - 1) * params.pageSize;
+  const items = rows.slice(start, start + params.pageSize);
+  return toPageResult(items, params.page, params.pageSize, rows.length);
 }
 
 export async function getInquiryForOrder(inquiryId: string) {
@@ -241,7 +259,18 @@ export async function getInquiryForOrder(inquiryId: string) {
     .eq("id", inquiryId)
     .single();
   throwIfError(error);
-  return data as { id: string; client_id: string; stage: InquiryStage };
+  if (!data) throw new Error("Inquiry not found.");
+
+  const { count, error: countError } = await supabase
+    .from("erp_orders")
+    .select("id", { count: "exact", head: true })
+    .eq("inquiry_id", inquiryId);
+  throwIfError(countError);
+
+  return {
+    ...(data as { id: string; client_id: string; stage: InquiryStage }),
+    hasOrder: Boolean((count ?? 0) > 0)
+  };
 }
 
 function mapInquiry(row: InquiryRow): InquiryListItem {

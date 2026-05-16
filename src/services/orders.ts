@@ -1,7 +1,6 @@
 import { writeActivity } from "@/repositories/activity";
-import { getInquiryForOrder, updateInquiryStage } from "@/repositories/inquiries";
-import { createNotification } from "@/repositories/notifications";
-import { createOrderProject, getLatestOrderCode, initializeProjectWorkflow } from "@/repositories/projects";
+import { createNotificationsForRecipients, listActiveRecipientIdsByRoleKeys } from "@/repositories/notifications";
+import { confirmInquiryOrderAtomic } from "@/repositories/projects";
 
 export function generateNextOrderCode(latestCode: string | null) {
   const numeric = latestCode?.match(/^SL(\d+)$/)?.[1];
@@ -10,21 +9,10 @@ export function generateNextOrderCode(latestCode: string | null) {
 }
 
 export async function confirmInquiryOrder(input: { inquiryId: string; userId: string }) {
-  const inquiry = await getInquiryForOrder(input.inquiryId);
-  if (inquiry.stage === "lost" || inquiry.stage === "archived") {
-    throw new Error("Lost or archived inquiries cannot be confirmed as orders.");
-  }
-
-  const orderCode = generateNextOrderCode(await getLatestOrderCode());
-  const { projectId } = await createOrderProject({
-    inquiryId: inquiry.id,
-    clientId: inquiry.client_id,
-    orderCode,
+  const { orderCode, projectId } = await confirmInquiryOrderAtomic({
+    inquiryId: input.inquiryId,
     userId: input.userId
   });
-
-  await initializeProjectWorkflow(projectId);
-  await updateInquiryStage(inquiry.id, "order_confirmed", input.userId);
   await writeActivity({
     entityType: "project",
     entityId: projectId,
@@ -33,7 +21,9 @@ export async function confirmInquiryOrder(input: { inquiryId: string; userId: st
     userId: input.userId,
     afterData: { orderCode }
   });
-  await createNotification({
+  const recipients = (await listActiveRecipientIdsByRoleKeys(["admin", "sales"])).filter((id) => id !== input.userId);
+  await createNotificationsForRecipients({
+    recipientIds: recipients,
     type: "order_confirmed",
     title: `Order ${orderCode} confirmed`,
     body: "A new operations workflow has been created.",

@@ -1,4 +1,5 @@
 import { getRepositoryClient, throwIfError } from "@/repositories/base";
+import { toPageResult, type PageResult } from "@/lib/pagination";
 import type { VisitType } from "@/types/erp";
 
 export type SiteVisitItem = {
@@ -49,6 +50,46 @@ export async function listSiteVisits() {
       notes: row.notes
     })
   );
+}
+
+export async function listSiteVisitsPage(params: { page: number; pageSize: number }): Promise<PageResult<SiteVisitItem>> {
+  const supabase = getRepositoryClient();
+  const from = (params.page - 1) * params.pageSize;
+  const to = from + params.pageSize - 1;
+  const { data, error, count } = await supabase
+    .from("erp_site_visits")
+    .select("id, project_id, visit_date, visit_time, visit_type, activities, notes, supervisor:erp_profiles!erp_site_visits_supervisor_id_fkey(full_name), erp_projects(erp_orders(order_code), erp_clients(name))", { count: "exact" })
+    .order("visit_date", { ascending: false })
+    .range(from, to)
+    .returns<
+      {
+        id: string;
+        project_id: string;
+        visit_date: string;
+        visit_time: string | null;
+        visit_type: VisitType;
+        activities: string[];
+        notes: string | null;
+        supervisor: { full_name: string } | null;
+        erp_projects: { erp_orders: { order_code: string } | null; erp_clients: { name: string } | null } | null;
+      }[]
+    >();
+  throwIfError(error);
+  const items = (data ?? []).map(
+    (row): SiteVisitItem => ({
+      id: row.id,
+      projectId: row.project_id,
+      orderCode: row.erp_projects?.erp_orders?.order_code ?? "Project",
+      clientName: row.erp_projects?.erp_clients?.name ?? "Unknown client",
+      supervisorName: row.supervisor?.full_name ?? null,
+      visitDate: row.visit_date,
+      visitTime: row.visit_time,
+      visitType: row.visit_type,
+      activities: row.activities ?? [],
+      notes: row.notes
+    })
+  );
+  return toPageResult(items, params.page, params.pageSize, count ?? 0);
 }
 
 export async function createSiteVisit(input: {
