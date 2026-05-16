@@ -1,16 +1,11 @@
-import { updateQuotationStatusAction } from "@/app/actions/quotations";
+import { updateQuotationStatusSubmit } from "@/app/actions/quotations";
 import { StatusBadge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { FormSubmitButton } from "@/components/ui/form-submit-button";
 import type { QuotationItem, QuotationStatus } from "@/types/erp";
 
 const statuses: QuotationStatus[] = ["sent", "approved", "rejected", "expired"];
 
 export function QuotationList({ quotations }: { quotations: QuotationItem[] }) {
-  async function updateStatus(formData: FormData) {
-    "use server";
-    await updateQuotationStatusAction(formData);
-  }
-
   if (quotations.length === 0) return <p className="text-sm text-zinc-500 dark:text-zinc-400">No quotations created yet.</p>;
 
   return (
@@ -29,13 +24,11 @@ export function QuotationList({ quotations }: { quotations: QuotationItem[] }) {
           {quotation.notes ? <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">{quotation.notes}</p> : null}
           <div className="mt-3 flex flex-wrap gap-2">
             {statuses.map((status) => (
-              <form key={status} action={updateStatus}>
+              <form key={status} action={updateQuotationStatusSubmit}>
                 <input type="hidden" name="quotationId" value={quotation.id} />
                 <input type="hidden" name="inquiryId" value={quotation.inquiryId} />
                 <input type="hidden" name="status" value={status} />
-                <Button variant="secondary" disabled={quotation.status === status}>
-                  {status}
-                </Button>
+                <FormSubmitButton variant="secondary" disabled={quotation.status === status} idleLabel={status} pendingLabel="Updating..." />
               </form>
             ))}
           </div>

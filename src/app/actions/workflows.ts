@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { actionError, type ActionResponse } from "@/server/action-response";
+import { actionError, assertActionSuccess, type ActionResponse } from "@/server/action-response";
 import { requirePermission } from "@/server/auth";
 import { assignProjectSupervisor } from "@/repositories/projects";
 import { writeActivity } from "@/repositories/activity";
@@ -49,4 +49,12 @@ export async function assignSupervisorAction(formData: FormData): Promise<Action
   } catch (error) {
     return actionError(error);
   }
+}
+
+export async function updateWorkflowStepSubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await updateWorkflowStepAction(formData));
+}
+
+export async function assignSupervisorSubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await assignSupervisorAction(formData));
 }

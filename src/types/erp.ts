@@ -94,6 +94,7 @@ export type ActivityItem = {
 
 export type NotificationItem = {
   id: string;
+  type: string;
   title: string;
   body: string | null;
   linkHref: string | null;
@@ -111,6 +112,7 @@ export type FileItem = {
   signedUrl: string | null;
   createdAt: string;
   label: string | null;
+  uploadedByName: string | null;
 };
 
 export type FollowupItem = {

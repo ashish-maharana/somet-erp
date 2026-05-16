@@ -66,7 +66,7 @@ export async function listLinkedFiles(ownerType: FileOwnerType, ownerId: string)
   const supabase = getRepositoryClient();
   const { data, error } = await supabase
     .from("erp_file_links")
-    .select("label, erp_files(id, path, file_name, mime_type, size_bytes, created_at)")
+    .select("label, erp_files(id, path, file_name, mime_type, size_bytes, created_at, uploader:erp_profiles!erp_files_uploaded_by_fkey(full_name))")
     .eq("owner_type", ownerType)
     .eq("owner_id", ownerId)
     .order("created_at", { ascending: false })
@@ -80,6 +80,7 @@ export async function listLinkedFiles(ownerType: FileOwnerType, ownerId: string)
           mime_type: string | null;
           size_bytes: number | null;
           created_at: string;
+          uploader: { full_name: string } | null;
         } | null;
       }[]
     >();
@@ -95,7 +96,8 @@ export async function listLinkedFiles(ownerType: FileOwnerType, ownerId: string)
         sizeBytes: row.file.size_bytes,
         signedUrl: signed?.signedUrl ?? null,
         createdAt: row.file.created_at,
-        label: row.label
+        label: row.label,
+        uploadedByName: row.file.uploader?.full_name ?? null
       } satisfies FileItem;
     })
   );

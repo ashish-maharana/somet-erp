@@ -7,15 +7,27 @@ export function WorkflowStepper({ steps }: { steps: WorkflowStepItem[] }) {
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
       {steps.map((step) => {
         const Icon = step.status === "completed" ? CheckCircle2 : step.status === "in_progress" ? CircleDashed : Circle;
+        const metaText =
+          step.status === "blocked" && step.blockedReason
+            ? `Blocked reason: ${step.blockedReason}`
+            : step.completedAt
+              ? `Completed ${new Date(step.completedAt).toLocaleDateString()}`
+              : null;
+        const metaClass = step.status === "blocked" ? "text-amber-700 dark:text-amber-400" : "text-zinc-500 dark:text-zinc-400";
+
         return (
           <div key={step.id} className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <Icon className="text-zinc-700 dark:text-zinc-300" size={18} />
-                <div>
-                  <p className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">{step.name}</p>
-                  {step.completedAt ? <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Completed {new Date(step.completedAt).toLocaleDateString()}</p> : null}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-3">
+                  <Icon className="mt-[1px] shrink-0 text-zinc-700 dark:text-zinc-300" size={18} />
+                  <p className="truncate text-sm font-semibold text-zinc-950 dark:text-zinc-50">{step.name}</p>
                 </div>
+                {metaText ? (
+                  <p className={`mt-2 truncate pl-[30px] text-xs ${metaClass}`} title={metaText}>
+                    {metaText}
+                  </p>
+                ) : null}
               </div>
               <StatusBadge value={step.status} />
             </div>

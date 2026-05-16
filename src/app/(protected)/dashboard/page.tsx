@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { AlertTriangle, BriefcaseBusiness, CalendarClock, Handshake } from "lucide-react";
 import { PageHeader } from "@/components/erp/page-header";
 import { KpiCard } from "@/components/erp/kpi-card";
@@ -12,7 +13,12 @@ import { requirePermission } from "@/server/auth";
 
 export default async function DashboardPage() {
   await requirePermission("dashboard.read");
-  const [summary, queues, projects, activity] = await Promise.all([getDashboardSummary(), getDashboardQueues(), listProjects({ status: "active" }), listActivity()]);
+  const summary = await safeDashboardCall(getDashboardSummary, {
+    activeProjects: 0,
+    openInquiries: 0,
+    overdueCommitments: 0,
+    serviceDue: 0
+  });
 
   return (
     <main>
@@ -25,28 +31,27 @@ export default async function DashboardPage() {
           <KpiCard label="Service due" value={summary.serviceDue} icon={CalendarClock} note="Due now or earlier" />
         </div>
         <section className="grid gap-6 xl:grid-cols-[1fr_380px]">
-          <DataTable
-            data={projects}
-            empty="No active projects."
-            columns={[
-              { key: "order", header: "Order", render: (row) => row.orderCode },
-              { key: "client", header: "Client", render: (row) => row.clientName },
-              { key: "supervisor", header: "Supervisor", render: (row) => row.supervisorName ?? "Unassigned" },
-              { key: "progress", header: "Progress", render: (row) => `${row.completedSteps}/${row.totalSteps}` },
-              { key: "status", header: "Status", render: (row) => <StatusBadge value={row.status} /> }
-            ]}
-          />
-          <Timeline items={activity} />
+          <Suspense fallback={<TableSkeleton />}>
+            <ProjectsSection />
+          </Suspense>
+          <Suspense fallback={<TimelineSkeleton />}>
+            <ActivitySection />
+          </Suspense>
         </section>
-        <section className="grid gap-4 lg:grid-cols-4">
-          <QueueCard title="Overdue inquiries" items={queues.overdueInquiries.map((item) => `${item.clientName} - ${item.commitmentDate ?? "-"}`)} />
-          <QueueCard title="Blocked operations" items={queues.blockedSteps.map((item) => `${item.stepName} - ${item.reason ?? "Blocked"}`)} />
-          <QueueCard title="Service due" items={queues.dueService.map((item) => `${item.clientName} - ${item.serviceDueAt ?? "-"}`)} />
-          <QueueCard title="Unassigned projects" items={queues.unassignedProjects.map((item) => item.clientName)} />
-        </section>
+        <Suspense fallback={<QueueSkeleton />}>
+          <QueuesSection />
+        </Suspense>
       </div>
     </main>
   );
+}
+
+async function safeDashboardCall<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await fn();
+  } catch {
+    return fallback;
+  }
 }
 
 function QueueCard({ title, items }: { title: string; items: string[] }) {
@@ -59,5 +64,86 @@ function QueueCard({ title, items }: { title: string; items: string[] }) {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+async function ProjectsSection() {
+  const projects = await safeDashboardCall(() => listProjects({ status: "active" }), []);
+  return (
+    <DataTable
+      data={projects}
+      empty="No active projects."
+      columns={[
+        { key: "order", header: "Order", render: (row) => row.orderCode },
+        { key: "client", header: "Client", render: (row) => row.clientName },
+        { key: "supervisor", header: "Supervisor", render: (row) => row.supervisorName ?? "Unassigned" },
+        { key: "progress", header: "Progress", render: (row) => `${row.completedSteps}/${row.totalSteps}` },
+        { key: "status", header: "Status", render: (row) => <StatusBadge value={row.status} /> }
+      ]}
+    />
+  );
+}
+
+async function ActivitySection() {
+  const activity = await safeDashboardCall(() => listActivity(), []);
+  return <Timeline items={activity} />;
+}
+
+async function QueuesSection() {
+  const queues = await safeDashboardCall(getDashboardQueues, {
+    overdueInquiries: [],
+    blockedSteps: [],
+    dueService: [],
+    unassignedProjects: []
+  });
+  return (
+    <section className="grid gap-4 lg:grid-cols-4">
+      <QueueCard title="Overdue inquiries" items={queues.overdueInquiries.map((item) => `${item.clientName} - ${item.commitmentDate ?? "-"}`)} />
+      <QueueCard title="Blocked operations" items={queues.blockedSteps.map((item) => `${item.stepName} - ${item.reason ?? "Blocked"}`)} />
+      <QueueCard title="Service due" items={queues.dueService.map((item) => `${item.clientName} - ${item.serviceDueAt ?? "-"}`)} />
+      <QueueCard title="Unassigned projects" items={queues.unassignedProjects.map((item) => item.clientName)} />
+    </section>
+  );
+}
+
+function TableSkeleton() {
+  return (
+    <Card className="p-5">
+      <CardContent className="space-y-3 p-0">
+        <div className="h-4 w-32 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+        <div className="h-14 animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-900" />
+        <div className="h-14 animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-900" />
+        <div className="h-14 animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-900" />
+      </CardContent>
+    </Card>
+  );
+}
+
+function TimelineSkeleton() {
+  return (
+    <Card className="p-5">
+      <CardContent className="space-y-3 p-0">
+        <div className="h-4 w-28 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+        <div className="h-12 animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-900" />
+        <div className="h-12 animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-900" />
+        <div className="h-12 animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-900" />
+      </CardContent>
+    </Card>
+  );
+}
+
+function QueueSkeleton() {
+  return (
+    <section className="grid gap-4 lg:grid-cols-4">
+      {Array.from({ length: 4 }).map((_, index) => (
+        <Card key={index}>
+          <CardContent className="space-y-3">
+            <div className="h-4 w-32 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+            <div className="h-9 animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-900" />
+            <div className="h-9 animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-900" />
+          </CardContent>
+        </Card>
+      ))}
+    </section>
   );
 }

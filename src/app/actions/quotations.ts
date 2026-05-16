@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { actionError, type ActionResponse } from "@/server/action-response";
+import { actionError, assertActionSuccess, type ActionResponse } from "@/server/action-response";
 import { requirePermission } from "@/server/auth";
 import { createQuotation, updateQuotationStatus } from "@/repositories/quotations";
 import { updateInquiryStage } from "@/repositories/inquiries";
@@ -48,4 +48,8 @@ export async function updateQuotationStatusAction(formData: FormData): Promise<A
   } catch (error) {
     return actionError(error);
   }
+}
+
+export async function updateQuotationStatusSubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await updateQuotationStatusAction(formData));
 }

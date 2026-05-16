@@ -1,13 +1,8 @@
-import { completeFollowupAction } from "@/app/actions/inquiries";
-import { Button } from "@/components/ui/button";
+import { completeFollowupSubmit } from "@/app/actions/inquiries";
+import { FormSubmitButton } from "@/components/ui/form-submit-button";
 import type { FollowupItem } from "@/types/erp";
 
 export function FollowupList({ inquiryId, followups }: { inquiryId: string; followups: FollowupItem[] }) {
-  async function complete(formData: FormData) {
-    "use server";
-    await completeFollowupAction(formData);
-  }
-
   if (followups.length === 0) return <p className="text-sm text-zinc-500 dark:text-zinc-400">No follow-ups yet.</p>;
 
   return (
@@ -21,10 +16,10 @@ export function FollowupList({ inquiryId, followups }: { inquiryId: string; foll
           {followup.completedAt ? (
             <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">Completed {new Date(followup.completedAt).toLocaleString()}</p>
           ) : (
-            <form action={complete} className="mt-2">
+            <form action={completeFollowupSubmit} className="mt-2">
               <input type="hidden" name="inquiryId" value={inquiryId} />
               <input type="hidden" name="followupId" value={followup.id} />
-              <Button variant="secondary">Complete</Button>
+              <FormSubmitButton variant="secondary" idleLabel="Complete" pendingLabel="Completing..." />
             </form>
           )}
         </div>

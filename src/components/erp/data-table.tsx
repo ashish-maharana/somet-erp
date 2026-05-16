@@ -8,7 +8,7 @@ export type DataColumn<T> = {
   render: (row: T) => ReactNode;
 };
 
-export function DataTable<T>({ columns, data, empty }: { columns: DataColumn<T>[]; data: T[]; empty?: string }) {
+export function DataTable<T>({ columns, data, empty, footer }: { columns: DataColumn<T>[]; data: T[]; empty?: string; footer?: ReactNode }) {
   if (data.length === 0) {
     return <EmptyState title={empty ?? "No records found."} />;
   }
@@ -51,6 +51,7 @@ export function DataTable<T>({ columns, data, empty }: { columns: DataColumn<T>[
           </tbody>
         </table>
       </div>
+      {footer}
     </Card>
   );
 }

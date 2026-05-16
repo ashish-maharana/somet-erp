@@ -41,7 +41,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
               </div>
               <p className="text-sm text-zinc-700 dark:text-zinc-300">{request.issueDescription}</p>
               <ServiceAssignmentForm serviceRequestId={id} users={serviceUsers} />
-              <ServiceStatusActions serviceRequestId={id} />
+              <ServiceStatusActions serviceRequestId={id} currentStatus={request.status} />
             </CardContent>
           </Card>
           <Card>
@@ -49,7 +49,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
               <CardTitle>Service visits</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <ServiceVisitForm serviceRequestId={id} />
+              <ServiceVisitForm serviceRequestId={id} users={serviceUsers} />
               <ServiceVisitList serviceRequestId={id} visits={visits} />
             </CardContent>
           </Card>

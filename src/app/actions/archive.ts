@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { actionError, type ActionResponse } from "@/server/action-response";
+import { actionError, assertActionSuccess, type ActionResponse } from "@/server/action-response";
 import { requirePermission } from "@/server/auth";
 import { updateInquiryStage } from "@/repositories/inquiries";
 import { restoreProject } from "@/repositories/projects";
@@ -33,4 +33,12 @@ export async function restoreProjectAction(formData: FormData): Promise<ActionRe
   } catch (error) {
     return actionError(error);
   }
+}
+
+export async function restoreInquirySubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await restoreInquiryAction(formData));
+}
+
+export async function restoreProjectSubmit(formData: FormData): Promise<void> {
+  assertActionSuccess(await restoreProjectAction(formData));
 }

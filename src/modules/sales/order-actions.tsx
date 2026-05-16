@@ -1,31 +1,26 @@
-import { confirmOrderAction, updateInquiryStageAction } from "@/app/actions/inquiries";
-import { Button } from "@/components/ui/button";
+import { confirmOrderSubmit, updateInquiryStageSubmit } from "@/app/actions/inquiries";
+import { FormSubmitButton } from "@/components/ui/form-submit-button";
+import { isUuid } from "@/lib/uuid";
 import type { InquiryListItem } from "@/types/erp";
 
 export function InquiryRowActions({ inquiry }: { inquiry: InquiryListItem }) {
-  async function confirm(formData: FormData) {
-    "use server";
-    await confirmOrderAction(formData);
-  }
-
-  async function markLost(formData: FormData) {
-    "use server";
-    await updateInquiryStageAction(formData);
+  if (!isUuid(inquiry.id)) {
+    return <span className="text-xs text-amber-700 dark:text-amber-400">Action unavailable: invalid inquiry ID</span>;
   }
 
   return (
     <div className="flex flex-wrap gap-2">
       {inquiry.stage !== "order_confirmed" && inquiry.stage !== "lost" && inquiry.stage !== "archived" ? (
-        <form action={confirm}>
+        <form action={confirmOrderSubmit}>
           <input type="hidden" name="inquiryId" value={inquiry.id} />
-          <Button variant="secondary">Confirm order</Button>
+          <FormSubmitButton variant="secondary" idleLabel="Confirm order" pendingLabel="Confirming..." />
         </form>
       ) : null}
       {inquiry.stage !== "lost" && inquiry.stage !== "order_confirmed" ? (
-        <form action={markLost}>
+        <form action={updateInquiryStageSubmit}>
           <input type="hidden" name="inquiryId" value={inquiry.id} />
           <input type="hidden" name="stage" value="lost" />
-          <Button variant="ghost">Mark lost</Button>
+          <FormSubmitButton variant="ghost" idleLabel="Mark lost" pendingLabel="Updating..." />
         </form>
       ) : null}
     </div>

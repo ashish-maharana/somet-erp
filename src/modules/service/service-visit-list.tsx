@@ -1,11 +1,11 @@
-import { completeServiceVisitAction } from "@/app/actions/service";
-import { Button } from "@/components/ui/button";
+import { completeServiceVisitSubmit } from "@/app/actions/service";
+import { FormSubmitButton } from "@/components/ui/form-submit-button";
+import { isUuid } from "@/lib/uuid";
 import type { ServiceVisitItem } from "@/types/erp";
 
 export function ServiceVisitList({ serviceRequestId, visits }: { serviceRequestId: string; visits: ServiceVisitItem[] }) {
-  async function complete(formData: FormData) {
-    "use server";
-    await completeServiceVisitAction(formData);
+  if (!isUuid(serviceRequestId)) {
+    return <p className="text-xs text-amber-700 dark:text-amber-400">Visit actions unavailable: invalid service request ID</p>;
   }
 
   if (visits.length === 0) return <p className="text-sm text-zinc-500 dark:text-zinc-400">No service visits scheduled.</p>;
@@ -19,11 +19,15 @@ export function ServiceVisitList({ serviceRequestId, visits }: { serviceRequestI
           {visit.completedAt ? (
             <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">Completed {new Date(visit.completedAt).toLocaleString()}</p>
           ) : (
-            <form action={complete} className="mt-2">
-              <input type="hidden" name="serviceRequestId" value={serviceRequestId} />
-              <input type="hidden" name="serviceVisitId" value={visit.id} />
-              <Button variant="secondary">Mark completed</Button>
-            </form>
+            isUuid(visit.id) ? (
+              <form action={completeServiceVisitSubmit} className="mt-2">
+                <input type="hidden" name="serviceRequestId" value={serviceRequestId} />
+                <input type="hidden" name="serviceVisitId" value={visit.id} />
+                <FormSubmitButton variant="secondary" idleLabel="Mark completed" pendingLabel="Completing..." />
+              </form>
+            ) : (
+              <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">Completion unavailable: invalid visit ID</p>
+            )
           )}
         </div>
       ))}

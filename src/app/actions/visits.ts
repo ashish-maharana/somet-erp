@@ -6,6 +6,7 @@ import { requirePermission } from "@/server/auth";
 import { createSiteVisit, updateSiteVisit } from "@/repositories/visits";
 import { writeActivity } from "@/repositories/activity";
 import { siteVisitSchema, updateSiteVisitSchema } from "@/validations/visits";
+import { parseActivitiesPayload } from "@/lib/activities";
 
 export async function createSiteVisitAction(_: ActionResponse, formData: FormData): Promise<ActionResponse<{ id: string }>> {
   try {
@@ -18,7 +19,7 @@ export async function createSiteVisitAction(_: ActionResponse, formData: FormDat
       visitDate: parsed.data.visitDate,
       visitTime: parsed.data.visitTime,
       visitType: parsed.data.visitType,
-      activities: parsed.data.activities?.split(",").map((item) => item.trim()).filter(Boolean),
+      activities: parseActivitiesPayload(parsed.data.activities),
       notes: parsed.data.notes,
       userId: user.id
     });
@@ -46,7 +47,7 @@ export async function updateSiteVisitAction(_: ActionResponse, formData: FormDat
       visitDate: parsed.data.visitDate,
       visitTime: parsed.data.visitTime,
       visitType: parsed.data.visitType,
-      activities: parsed.data.activities?.split(",").map((item) => item.trim()).filter(Boolean),
+      activities: parseActivitiesPayload(parsed.data.activities),
       notes: parsed.data.notes
     });
     await writeActivity({

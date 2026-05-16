@@ -1,5 +1,18 @@
 import { getRepositoryClient, throwIfError } from "@/repositories/base";
+import { toPageResult, type PageResult } from "@/lib/pagination";
 import type { ServiceStatus, ServiceUrgency, ServiceVisitItem } from "@/types/erp";
+
+const serviceTransitions: Record<ServiceStatus, ServiceStatus[]> = {
+  open: ["assigned", "in_progress", "resolved", "closed"],
+  assigned: ["in_progress", "resolved", "closed"],
+  in_progress: ["resolved", "closed"],
+  resolved: ["closed"],
+  closed: []
+};
+
+export function canTransitionServiceStatus(current: ServiceStatus, next: ServiceStatus) {
+  return current === next || serviceTransitions[current].includes(next);
+}
 
 export type ServiceRequestItem = {
   id: string;
@@ -9,6 +22,13 @@ export type ServiceRequestItem = {
   status: ServiceStatus;
   scheduledAt: string | null;
   createdAt: string;
+};
+
+export type ClientOption = {
+  id: string;
+  name: string;
+  phone: string | null;
+  location: string | null;
 };
 
 export async function listServiceRequests() {
@@ -46,6 +66,7 @@ export async function listServiceRequests() {
 
 export async function createServiceRequest(input: {
   projectId?: string;
+  clientId?: string;
   clientNameManual?: string;
   issueDescription: string;
   urgency: ServiceUrgency;
@@ -57,6 +78,7 @@ export async function createServiceRequest(input: {
     .from("erp_service_requests")
     .insert({
       project_id: input.projectId || null,
+      client_id: input.clientId || null,
       client_name_manual: input.clientNameManual || null,
       issue_description: input.issueDescription,
       urgency: input.urgency,
@@ -70,9 +92,85 @@ export async function createServiceRequest(input: {
   return data as { id: string };
 }
 
+export async function listServiceRequestsPage(params: { page: number; pageSize: number }): Promise<PageResult<ServiceRequestItem>> {
+  const supabase = getRepositoryClient();
+  const from = (params.page - 1) * params.pageSize;
+  const to = from + params.pageSize - 1;
+  const { data, error, count } = await supabase
+    .from("erp_service_requests")
+    .select("id, client_name_manual, issue_description, urgency, status, scheduled_at, created_at, erp_clients(name)", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(from, to)
+    .returns<
+      {
+        id: string;
+        client_name_manual: string | null;
+        issue_description: string;
+        urgency: ServiceUrgency;
+        status: ServiceStatus;
+        scheduled_at: string | null;
+        created_at: string;
+        erp_clients: { name: string } | null;
+      }[]
+    >();
+  throwIfError(error);
+  const items = (data ?? []).map(
+    (row): ServiceRequestItem => ({
+      id: row.id,
+      clientName: row.erp_clients?.name ?? row.client_name_manual ?? "Manual client",
+      issueDescription: row.issue_description,
+      urgency: row.urgency,
+      status: row.status,
+      scheduledAt: row.scheduled_at,
+      createdAt: row.created_at
+    })
+  );
+  return toPageResult(items, params.page, params.pageSize, count ?? 0);
+}
+
+export async function listClientOptions(limit = 200) {
+  const supabase = getRepositoryClient();
+  const { data, error } = await supabase
+    .from("erp_clients")
+    .select("id, name, phone, location")
+    .order("name", { ascending: true })
+    .limit(limit)
+    .returns<
+      {
+        id: string;
+        name: string;
+        phone: string | null;
+        location: string | null;
+      }[]
+    >();
+  throwIfError(error);
+  return (data ?? []).map(
+    (row): ClientOption => ({
+      id: row.id,
+      name: row.name,
+      phone: row.phone,
+      location: row.location
+    })
+  );
+}
+
 export async function updateServiceStatus(input: { serviceRequestId: string; status: ServiceStatus; userId: string }) {
+  const supabase = getRepositoryClient();
+  const { data: current, error: currentError } = await supabase
+    .from("erp_service_requests")
+    .select("status")
+    .eq("id", input.serviceRequestId)
+    .single()
+    .returns<{ status: ServiceStatus } | null>();
+  throwIfError(currentError);
+  if (!current) throw new Error("Service request not found.");
+  if (current.status === input.status) return;
+  if (!canTransitionServiceStatus(current.status, input.status)) {
+    throw new Error(`Invalid service status transition from ${current.status} to ${input.status}.`);
+  }
+
   const now = new Date().toISOString();
-  const { error } = await getRepositoryClient()
+  const { error } = await supabase
     .from("erp_service_requests")
     .update({
       status: input.status,
@@ -123,6 +221,18 @@ export async function createServiceVisit(input: { serviceRequestId: string; assi
 export async function completeServiceVisit(input: { serviceVisitId: string; serviceRequestId: string; userId: string }) {
   const now = new Date().toISOString();
   const supabase = getRepositoryClient();
+  const { data: visit, error: visitError } = await supabase
+    .from("erp_service_visits")
+    .select("id, service_request_id, completed_at")
+    .eq("id", input.serviceVisitId)
+    .single()
+    .returns<{ id: string; service_request_id: string; completed_at: string | null } | null>();
+  throwIfError(visitError);
+  if (!visit || visit.service_request_id !== input.serviceRequestId) {
+    throw new Error("Service visit not found for this request.");
+  }
+  if (visit.completed_at) return;
+
   const { error } = await supabase.from("erp_service_visits").update({ completed_at: now }).eq("id", input.serviceVisitId);
   throwIfError(error);
 
