@@ -12,6 +12,28 @@ type InquiryRow = {
   erp_clients: { name: string; phone: string | null; location: string | null } | null;
 };
 
+function escapeForIlike(term: string) {
+  return term.replace(/[%_,]/g, (char) => `\\${char}`);
+}
+
+function applyInquiryFilters<T extends { eq: (column: string, value: string) => T; or: (filters: string, options?: { foreignTable?: string }) => T }>(
+  query: T,
+  filters?: { stage?: InquiryStage; search?: string }
+) {
+  let next = query;
+
+  if (filters?.stage) next = next.eq("stage", filters.stage);
+
+  const term = filters?.search?.trim();
+  if (!term) return next;
+
+  const escapedTerm = escapeForIlike(term);
+  const like = `%${escapedTerm}%`;
+  next = next.or(`product_interest.ilike.${like},source.ilike.${like}`);
+  next = next.or(`name.ilike.${like},phone.ilike.${like},location.ilike.${like}`, { foreignTable: "erp_clients" });
+  return next;
+}
+
 export type CreateInquiryInput = {
   clientName: string;
   phone?: string;
@@ -40,18 +62,11 @@ export async function listInquiries(filters?: { stage?: InquiryStage; search?: s
     .order("created_at", { ascending: false })
     .limit(100);
 
-  if (filters?.stage) query = query.eq("stage", filters.stage);
+  query = applyInquiryFilters(query, filters);
 
   const { data, error } = await query.returns<InquiryRow[]>();
   throwIfError(error);
-
-  const rows = (data ?? []).map(mapInquiry);
-  if (!filters?.search) return rows;
-
-  const needle = filters.search.toLowerCase();
-  return rows.filter((row) =>
-    [row.clientName, row.phone, row.location, row.productInterest, row.source].some((value) => value?.toLowerCase().includes(needle))
-  );
+  return (data ?? []).map(mapInquiry);
 }
 
 export async function createInquiry(input: CreateInquiryInput) {
@@ -245,10 +260,22 @@ export async function updateInquiryStage(inquiryId: string, stage: InquiryStage,
 }
 
 export async function listInquiriesPage(params: { page: number; pageSize: number; stage?: InquiryStage; search?: string }): Promise<PageResult<InquiryListItem>> {
-  const rows = await listInquiries({ stage: params.stage, search: params.search });
-  const start = (params.page - 1) * params.pageSize;
-  const items = rows.slice(start, start + params.pageSize);
-  return toPageResult(items, params.page, params.pageSize, rows.length);
+  const supabase = getRepositoryClient();
+  const from = (params.page - 1) * params.pageSize;
+  const to = from + params.pageSize - 1;
+
+  let query = supabase
+    .from("erp_inquiries")
+    .select("id, product_interest, source, stage, commitment_date, created_at, erp_clients(name, phone, location)", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(from, to);
+
+  query = applyInquiryFilters(query, { stage: params.stage, search: params.search });
+
+  const { data, error, count } = await query.returns<InquiryRow[]>();
+  throwIfError(error);
+  const items = (data ?? []).map(mapInquiry);
+  return toPageResult(items, params.page, params.pageSize, count ?? 0);
 }
 
 export async function getInquiryForOrder(inquiryId: string) {

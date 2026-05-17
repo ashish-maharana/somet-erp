@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/erp/page-header";
 import { DataTable } from "@/components/erp/data-table";
@@ -13,19 +14,14 @@ export default async function ServicePage({ searchParams }: { searchParams: Prom
   await requirePermission("service.read");
   const params = await searchParams;
   const paging = parsePageParams(params);
-  const [requests, projects, clients] = await Promise.all([listServiceRequestsPage({ page: paging.page, pageSize: paging.pageSize }), listProjects({ status: "active" }), listClientOptions()]);
+  const requests = await listServiceRequestsPage({ page: paging.page, pageSize: paging.pageSize });
 
   return (
     <main>
       <PageHeader
         title="Service"
         description="After-sales requests, urgency, scheduling, status, and service history."
-        actions={
-          <CreateServiceRequestModal
-            projectOptions={projects.map((project) => ({ id: project.id, label: `${project.orderCode} - ${project.clientName}` }))}
-            clientOptions={clients}
-          />
-        }
+        actions={<Suspense fallback={null}><ServiceHeaderActions /></Suspense>}
       />
       <div className="space-y-6 p-4 md:p-6">
         <DataTable
@@ -42,5 +38,15 @@ export default async function ServicePage({ searchParams }: { searchParams: Prom
         />
       </div>
     </main>
+  );
+}
+
+async function ServiceHeaderActions() {
+  const [projects, clients] = await Promise.all([listProjects({ status: "active" }), listClientOptions()]);
+  return (
+    <CreateServiceRequestModal
+      projectOptions={projects.map((project) => ({ id: project.id, label: `${project.orderCode} - ${project.clientName}` }))}
+      clientOptions={clients}
+    />
   );
 }

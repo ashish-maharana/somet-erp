@@ -25,7 +25,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     <main>
       <PageHeader title="Sales" description="Track inquiries, quotation movement, follow-ups, and confirmed orders." actions={<CreateInquiryModal />} />
       <div className="space-y-6 p-4 md:p-6">
-        <SalesFilters searchParams={filters} />
+        <SalesFilters />
         <KanbanBoard inquiries={kanbanInquiries} />
         <DataTable
           data={paged.items}

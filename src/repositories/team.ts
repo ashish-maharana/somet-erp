@@ -39,10 +39,44 @@ export async function listTeamMembers() {
 }
 
 export async function listActiveUsers(roleName?: string) {
-  const users = await listTeamMembers();
-  return users
-    .filter((user) => user.isActive && (!roleName || user.roles.includes(roleName)))
-    .map((user): UserOption => ({ id: user.id, fullName: user.fullName, roles: user.roles }));
+  const supabase = getRepositoryClient();
+  let profileIds: string[] | null = null;
+  if (roleName) {
+    const { data: matchedRoleRows, error: matchedRoleError } = await supabase
+      .from("erp_user_roles")
+      .select("user_id, erp_roles!inner(name), erp_profiles!inner(is_active)")
+      .eq("erp_roles.name", roleName)
+      .eq("erp_profiles.is_active", true)
+      .returns<{ user_id: string }[]>();
+    throwIfError(matchedRoleError);
+    profileIds = Array.from(new Set((matchedRoleRows ?? []).map((row) => row.user_id)));
+    if (profileIds.length === 0) return [];
+  }
+
+  let query = supabase
+    .from("erp_profiles")
+    .select("id, full_name, erp_user_roles(erp_roles(name))")
+    .eq("is_active", true)
+    .order("full_name", { ascending: true });
+
+  if (profileIds) {
+    query = query.in("id", profileIds);
+  }
+
+  const { data, error } = await query.returns<
+    {
+      id: string;
+      full_name: string;
+      erp_user_roles: { erp_roles: { name: string } | null }[] | null;
+    }[]
+  >();
+  throwIfError(error);
+
+  return (data ?? []).map((row): UserOption => ({
+    id: row.id,
+    fullName: row.full_name,
+    roles: row.erp_user_roles?.flatMap((role) => (role.erp_roles?.name ? [role.erp_roles.name] : [])) ?? []
+  }));
 }
 
 export async function createTeamMember(input: { email: string; fullName: string; roleKeys: RoleKey[] }) {

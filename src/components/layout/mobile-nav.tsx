@@ -10,12 +10,7 @@ import type { CurrentUser, PermissionKey } from "@/types/erp";
 
 export function MobileNav({ user }: { user: CurrentUser }) {
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const can = (permission: PermissionKey) => user.roles.includes("admin") || user.permissions.includes(permission);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -67,7 +62,7 @@ export function MobileNav({ user }: { user: CurrentUser }) {
       <Button type="button" variant="ghost" size="icon" className="md:hidden" onClick={() => setOpen(true)} aria-label="Open navigation">
         <Menu size={20} />
       </Button>
-      {mounted ? createPortal(overlay, document.body) : null}
+      {typeof document !== "undefined" ? createPortal(overlay, document.body) : null}
     </>
   );
 }

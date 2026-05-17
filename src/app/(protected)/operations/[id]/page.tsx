@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { PageHeader } from "@/components/erp/page-header";
 import { WorkflowStepper } from "@/components/erp/workflow-stepper";
 import { Timeline } from "@/components/erp/timeline";
@@ -15,7 +16,7 @@ import { requirePermission } from "@/server/auth";
 export default async function OperationDetailPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePermission("operations.read");
   const { id } = await params;
-  const [steps, activity, files, supervisors] = await Promise.all([listProjectWorkflow(id), listActivity("project", id), listLinkedFiles("project", id), listActiveUsers("Supervisor")]);
+  const [steps, supervisors] = await Promise.all([listProjectWorkflow(id), listActiveUsers("Supervisor")]);
   const closingBlockers = steps
     .filter((step) => step.isRequired && step.key !== "job_closed" && step.status !== "completed" && step.status !== "skipped")
     .map((step) => step.name);
@@ -45,13 +46,29 @@ export default async function OperationDetailPage({ params }: { params: Promise<
           <CardHeader>
             <CardTitle>Project files</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <FileUploadForm ownerType="project" ownerId={id} label="Measurement, procurement, or execution file" />
-            <ProjectFilesTabs files={files} steps={steps} />
-          </CardContent>
+          <Suspense fallback={<CardContent className="p-4 text-sm text-zinc-500 dark:text-zinc-400">Loading files...</CardContent>}>
+            <ProjectFilesSection id={id} steps={steps} />
+          </Suspense>
         </Card>
-        <Timeline items={activity} />
+        <Suspense fallback={<Timeline items={[]} />}>
+          <ActivitySection projectId={id} />
+        </Suspense>
       </div>
     </main>
   );
+}
+
+async function ProjectFilesSection({ id, steps }: { id: string; steps: Awaited<ReturnType<typeof listProjectWorkflow>> }) {
+  const files = await listLinkedFiles("project", id);
+  return (
+    <CardContent className="space-y-4">
+      <FileUploadForm ownerType="project" ownerId={id} label="Measurement, procurement, or execution file" />
+      <ProjectFilesTabs files={files} steps={steps} />
+    </CardContent>
+  );
+}
+
+async function ActivitySection({ projectId }: { projectId: string }) {
+  const activity = await listActivity("project", projectId);
+  return <Timeline items={activity} />;
 }

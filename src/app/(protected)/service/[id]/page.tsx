@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { PageHeader } from "@/components/erp/page-header";
 import { Timeline } from "@/components/erp/timeline";
 import { StatusBadge } from "@/components/ui/badge";
@@ -17,13 +18,7 @@ import { requirePermission } from "@/server/auth";
 export default async function ServiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePermission("service.read");
   const { id } = await params;
-  const [request, activity, files, visits, serviceUsers] = await Promise.all([
-    getServiceRequest(id),
-    listActivity("service_request", id),
-    listLinkedFiles("service_request", id),
-    listServiceVisits(id),
-    listActiveUsers("Service Team")
-  ]);
+  const [request, serviceUsers] = await Promise.all([getServiceRequest(id), listActiveUsers("Service Team")]);
 
   return (
     <main>
@@ -48,23 +43,48 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             <CardHeader>
               <CardTitle>Service visits</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <ServiceVisitForm serviceRequestId={id} users={serviceUsers} />
-              <ServiceVisitList serviceRequestId={id} visits={visits} />
-            </CardContent>
+            <Suspense fallback={<CardContent className="p-4 text-sm text-zinc-500 dark:text-zinc-400">Loading service visits...</CardContent>}>
+              <ServiceVisitsSection id={id} serviceUsers={serviceUsers} />
+            </Suspense>
           </Card>
           <Card>
             <CardHeader>
               <CardTitle>Service files</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <FileUploadForm ownerType="service_request" ownerId={id} label="Complaint photo or service document" />
-              <FileList files={files} />
-            </CardContent>
+            <Suspense fallback={<CardContent className="p-4 text-sm text-zinc-500 dark:text-zinc-400">Loading files...</CardContent>}>
+              <ServiceFilesSection id={id} />
+            </Suspense>
           </Card>
         </div>
-        <Timeline items={activity} />
+        <Suspense fallback={<Timeline items={[]} />}>
+          <ServiceActivitySection id={id} />
+        </Suspense>
       </div>
     </main>
   );
+}
+
+async function ServiceVisitsSection({ id, serviceUsers }: { id: string; serviceUsers: Awaited<ReturnType<typeof listActiveUsers>> }) {
+  const visits = await listServiceVisits(id);
+  return (
+    <CardContent className="space-y-4">
+      <ServiceVisitForm serviceRequestId={id} users={serviceUsers} />
+      <ServiceVisitList serviceRequestId={id} visits={visits} />
+    </CardContent>
+  );
+}
+
+async function ServiceFilesSection({ id }: { id: string }) {
+  const files = await listLinkedFiles("service_request", id);
+  return (
+    <CardContent className="space-y-4">
+      <FileUploadForm ownerType="service_request" ownerId={id} label="Complaint photo or service document" />
+      <FileList files={files} />
+    </CardContent>
+  );
+}
+
+async function ServiceActivitySection({ id }: { id: string }) {
+  const activity = await listActivity("service_request", id);
+  return <Timeline items={activity} />;
 }

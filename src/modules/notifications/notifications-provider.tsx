@@ -8,6 +8,7 @@ import type { NotificationItem } from "@/types/erp";
 type NotificationsContextValue = {
   notifications: NotificationItem[];
   unreadCount: number;
+  ensureLoaded: () => Promise<void>;
   markRead: (notificationId: string) => Promise<void>;
   markAllRead: () => Promise<void>;
   loading: boolean;
@@ -62,6 +63,7 @@ export function NotificationsProvider({
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const hasLoadedRef = useRef(initialNotifications.length > 0);
   const disconnectedRef = useRef(false);
   const lastSubscriptionStatus = useRef<string | null>(null);
 
@@ -76,10 +78,16 @@ export function NotificationsProvider({
       return;
     }
     if (!notificationsResult.data || !unreadResult.data) return;
+    hasLoadedRef.current = true;
     setNotifications(notificationsResult.data.notifications);
     setUnreadCount(unreadResult.data.count);
     setError(null);
   }, []);
+
+  const ensureLoaded = useCallback(async () => {
+    if (hasLoadedRef.current) return;
+    await refresh();
+  }, [refresh]);
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
@@ -122,7 +130,7 @@ export function NotificationsProvider({
       });
 
     const poll = setInterval(() => {
-      if (disconnectedRef.current) void refresh();
+    if (disconnectedRef.current && hasLoadedRef.current) void refresh();
     }, 12000);
 
     return () => {
@@ -180,8 +188,8 @@ export function NotificationsProvider({
   }, [notifications, unreadCount]);
 
   const value = useMemo(
-    () => ({ notifications, unreadCount, markRead, markAllRead, loading, error }),
-    [notifications, unreadCount, markRead, markAllRead, loading, error]
+    () => ({ notifications, unreadCount, ensureLoaded, markRead, markAllRead, loading, error }),
+    [notifications, unreadCount, ensureLoaded, markRead, markAllRead, loading, error]
   );
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>;

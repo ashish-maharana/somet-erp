@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/erp/page-header";
 import { DataTable } from "@/components/erp/data-table";
@@ -13,14 +14,14 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
   await requirePermission("visits.read");
   const params = await searchParams;
   const paging = parsePageParams(params);
-  const [visits, projects] = await Promise.all([listSiteVisitsPage({ page: paging.page, pageSize: paging.pageSize }), listProjects({ status: "active" })]);
+  const visits = await listSiteVisitsPage({ page: paging.page, pageSize: paging.pageSize });
 
   return (
     <main>
       <PageHeader
         title="Site Visits"
         description="Plan and log supervisor visits with activities, notes, and project linkage."
-        actions={<CreateVisitModal projectOptions={projects.map((project) => ({ id: project.id, label: `${project.orderCode} - ${project.clientName}` }))} />}
+        actions={<Suspense fallback={null}><VisitsHeaderActions /></Suspense>}
       />
       <div className="space-y-6 p-4 md:p-6">
         <DataTable
@@ -38,4 +39,9 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
       </div>
     </main>
   );
+}
+
+async function VisitsHeaderActions() {
+  const projects = await listProjects({ status: "active" });
+  return <CreateVisitModal projectOptions={projects.map((project) => ({ id: project.id, label: `${project.orderCode} - ${project.clientName}` }))} />;
 }

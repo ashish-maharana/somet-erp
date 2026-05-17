@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { PageHeader } from "@/components/erp/page-header";
 import { WorkspaceTabs } from "@/components/erp/tabs";
 import { Timeline } from "@/components/erp/timeline";
@@ -19,13 +20,7 @@ import { requirePermission } from "@/server/auth";
 export default async function InquiryDetailPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePermission("sales.read");
   const { id } = await params;
-  const [inquiry, activity, followups, files, quotations] = await Promise.all([
-    getInquiryDetail(id),
-    listActivity("inquiry", id),
-    listFollowups(id),
-    listLinkedFiles("inquiry", id),
-    listQuotations(id)
-  ]);
+  const inquiry = await getInquiryDetail(id);
 
   return (
     <main>
@@ -59,7 +54,9 @@ export default async function InquiryDetailPage({ params }: { params: Promise<{ 
                     </CardHeader>
                     <CardContent className="space-y-4">
                       <QuotationForm inquiryId={id} />
-                      <QuotationList quotations={quotations} />
+                      <Suspense fallback={<p className="text-sm text-zinc-500 dark:text-zinc-400">Loading quotations...</p>}>
+                        <QuotationSection inquiryId={id} />
+                      </Suspense>
                     </CardContent>
                   </Card>
                 )
@@ -74,7 +71,9 @@ export default async function InquiryDetailPage({ params }: { params: Promise<{ 
                     </CardHeader>
                     <CardContent className="space-y-4">
                       <FileUploadForm ownerType="inquiry" ownerId={id} label="Drawing, quotation, PDF, or image" />
-                      <FileList files={files} />
+                      <Suspense fallback={<p className="text-sm text-zinc-500 dark:text-zinc-400">Loading files...</p>}>
+                        <FilesSection inquiryId={id} />
+                      </Suspense>
                     </CardContent>
                   </Card>
                 )
@@ -87,14 +86,40 @@ export default async function InquiryDetailPage({ params }: { params: Promise<{ 
             <CardHeader>
               <CardTitle>Follow-ups</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <FollowupForm inquiryId={id} />
-              <FollowupList inquiryId={id} followups={followups} />
-            </CardContent>
+            <Suspense fallback={<CardContent className="p-4 text-sm text-zinc-500 dark:text-zinc-400">Loading follow-ups...</CardContent>}>
+              <FollowupsSection inquiryId={id} />
+            </Suspense>
           </Card>
-          <Timeline items={activity} />
+          <Suspense fallback={<Timeline items={[]} />}>
+            <ActivitySection inquiryId={id} />
+          </Suspense>
         </div>
       </div>
     </main>
   );
+}
+
+async function QuotationSection({ inquiryId }: { inquiryId: string }) {
+  const quotations = await listQuotations(inquiryId);
+  return <QuotationList quotations={quotations} />;
+}
+
+async function FilesSection({ inquiryId }: { inquiryId: string }) {
+  const files = await listLinkedFiles("inquiry", inquiryId);
+  return <FileList files={files} />;
+}
+
+async function FollowupsSection({ inquiryId }: { inquiryId: string }) {
+  const followups = await listFollowups(inquiryId);
+  return (
+    <CardContent className="space-y-4">
+      <FollowupForm inquiryId={inquiryId} />
+      <FollowupList inquiryId={inquiryId} followups={followups} />
+    </CardContent>
+  );
+}
+
+async function ActivitySection({ inquiryId }: { inquiryId: string }) {
+  const activity = await listActivity("inquiry", inquiryId);
+  return <Timeline items={activity} />;
 }

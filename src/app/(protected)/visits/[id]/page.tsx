@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { PageHeader } from "@/components/erp/page-header";
 import { Timeline } from "@/components/erp/timeline";
 import { StatusBadge } from "@/components/ui/badge";
@@ -13,7 +14,7 @@ import { requirePermission } from "@/server/auth";
 export default async function VisitDetailPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePermission("visits.read");
   const { id } = await params;
-  const [visit, files, activity] = await Promise.all([getSiteVisit(id), listLinkedFiles("site_visit", id), listActivity("site_visit", id)]);
+  const visit = await getSiteVisit(id);
 
   return (
     <main>
@@ -36,14 +37,30 @@ export default async function VisitDetailPage({ params }: { params: Promise<{ id
             <CardHeader>
               <CardTitle>Visit photos and files</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <FileUploadForm ownerType="site_visit" ownerId={id} label="Site photo or visit document" />
-              <FileList files={files} />
-            </CardContent>
+            <Suspense fallback={<CardContent className="p-4 text-sm text-zinc-500 dark:text-zinc-400">Loading files...</CardContent>}>
+              <VisitFilesSection id={id} />
+            </Suspense>
           </Card>
         </div>
-        <Timeline items={activity} />
+        <Suspense fallback={<Timeline items={[]} />}>
+          <VisitActivitySection id={id} />
+        </Suspense>
       </div>
     </main>
   );
+}
+
+async function VisitFilesSection({ id }: { id: string }) {
+  const files = await listLinkedFiles("site_visit", id);
+  return (
+    <CardContent className="space-y-4">
+      <FileUploadForm ownerType="site_visit" ownerId={id} label="Site photo or visit document" />
+      <FileList files={files} />
+    </CardContent>
+  );
+}
+
+async function VisitActivitySection({ id }: { id: string }) {
+  const activity = await listActivity("site_visit", id);
+  return <Timeline items={activity} />;
 }

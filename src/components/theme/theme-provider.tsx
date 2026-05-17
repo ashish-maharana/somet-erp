@@ -51,7 +51,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
     writeThemeCookies(theme, resolvedTheme);
-  }, [resolvedTheme]);
+  }, [theme, resolvedTheme]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({

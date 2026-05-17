@@ -14,7 +14,7 @@ function eventIcon(type: string) {
 }
 
 export function TopbarNotifications() {
-  const { notifications, unreadCount, markRead, loading } = useNotifications();
+  const { notifications, unreadCount, ensureLoaded, markRead, loading } = useNotifications();
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -22,6 +22,11 @@ export function TopbarNotifications() {
   const wasOpenRef = useRef(false);
   const panelId = useId();
   const items = useMemo(() => notifications.slice(0, 12), [notifications]);
+
+  useEffect(() => {
+    if (!open) return;
+    void ensureLoaded();
+  }, [ensureLoaded, open]);
 
   useEffect(() => {
     if (!open) return;

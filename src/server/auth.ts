@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/server/supabase/server";
 import type { CurrentUser, PermissionKey } from "@/types/erp";
 
@@ -10,7 +11,7 @@ type RolePermissionRow = {
   } | null;
 };
 
-export async function getCurrentUser(): Promise<CurrentUser | null> {
+const getCurrentUserCached = cache(async (): Promise<CurrentUser | null> => {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user }
@@ -59,6 +60,10 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     permissions: Array.from(permissions) as PermissionKey[],
     isActive: profile.is_active
   };
+});
+
+export async function getCurrentUser(): Promise<CurrentUser | null> {
+  return getCurrentUserCached();
 }
 
 export async function requireUser() {

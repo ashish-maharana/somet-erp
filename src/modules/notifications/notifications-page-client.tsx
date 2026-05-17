@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { markAllNotificationsReadAction, markNotificationReadAction } from "@/app/actions/notifications";
 import { PageHeader } from "@/components/erp/page-header";
-import { Card } from "@/components/ui/card";
 import { TablePagination } from "@/components/erp/table-pagination";
+import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { parsePageParams } from "@/lib/pagination";
-import { useNotifications } from "@/modules/notifications/notifications-provider";
+import type { NotificationItem } from "@/types/erp";
 
 type FilterMode = "unread" | "all";
 
@@ -23,23 +23,55 @@ function relativeGroup(dateISO: string) {
   return "Earlier";
 }
 
-export function NotificationsPageClient() {
-  const { notifications, unreadCount, markRead, markAllRead, loading, error } = useNotifications();
-  const [mode, setMode] = useState<FilterMode>("all");
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const paging = parsePageParams({ page: searchParams.get("page") ?? undefined, pageSize: searchParams.get("pageSize") ?? undefined });
+export function NotificationsPageClient({
+  items,
+  unreadCount,
+  mode,
+  page,
+  pageSize,
+  totalPages,
+  totalCount,
+  searchParams
+}: {
+  items: NotificationItem[];
+  unreadCount: number;
+  mode: FilterMode;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  totalCount: number;
+  searchParams: Record<string, string | undefined>;
+}) {
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const paramsRecord = useMemo(() => searchParams, [searchParams]);
 
-  const filtered = useMemo(() => {
-    if (mode === "unread") return notifications.filter((item) => !item.isRead);
-    return notifications;
-  }, [mode, notifications]);
-  const paged = useMemo(() => {
-    const start = (paging.page - 1) * paging.pageSize;
-    return filtered.slice(start, start + paging.pageSize);
-  }, [filtered, paging.page, paging.pageSize]);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / paging.pageSize));
-  const searchParamRecord = useMemo(() => Object.fromEntries(searchParams.entries()), [searchParams]);
+  async function markAllRead() {
+    setLoading(true);
+    setError(null);
+    const result = await markAllNotificationsReadAction();
+    if (!result.ok) setError(result.error);
+    setLoading(false);
+    router.refresh();
+  }
+
+  async function markRead(notificationId: string) {
+    setLoading(true);
+    setError(null);
+    const formData = new FormData();
+    formData.set("notificationId", notificationId);
+    const result = await markNotificationReadAction(formData);
+    if (!result.ok) setError(result.error);
+    setLoading(false);
+    router.refresh();
+  }
+
+  const modeParams = new URLSearchParams();
+  Object.entries(searchParams).forEach(([key, value]) => {
+    if (!value || key === "mode") return;
+    modeParams.set(key, value);
+  });
 
   return (
     <main>
@@ -59,31 +91,29 @@ export function NotificationsPageClient() {
       />
       <div className="space-y-3 p-4 md:p-6">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMode("all")}
-            className={`h-9 rounded-lg px-3 text-sm transition-all duration-300 ease-out ${mode === "all" ? "bg-zinc-900 text-zinc-100 dark:bg-zinc-100 dark:text-zinc-900" : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"}`}
+          <Link
+            href={`/notifications${modeParams.toString() ? `?${modeParams.toString()}` : ""}`}
+            className={`inline-flex h-9 items-center justify-center rounded-lg px-3 text-sm transition-all duration-300 ease-out ${mode === "all" ? "bg-zinc-900 text-zinc-100 dark:bg-zinc-100 dark:text-zinc-900" : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"}`}
           >
             All
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("unread")}
-            className={`h-9 rounded-lg px-3 text-sm transition-all duration-300 ease-out ${mode === "unread" ? "bg-zinc-900 text-zinc-100 dark:bg-zinc-100 dark:text-zinc-900" : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"}`}
+          </Link>
+          <Link
+            href={`/notifications?${new URLSearchParams({ ...Object.fromEntries(modeParams.entries()), mode: "unread" }).toString()}`}
+            className={`inline-flex h-9 items-center justify-center rounded-lg px-3 text-sm transition-all duration-300 ease-out ${mode === "unread" ? "bg-zinc-900 text-zinc-100 dark:bg-zinc-100 dark:text-zinc-900" : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"}`}
           >
             Unread ({unreadCount})
-          </button>
+          </Link>
         </div>
         {error ? <p className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
-        {filtered.length === 0 ? <EmptyState title="No notifications" description="New assignment, workflow, service, and upload events will appear here." /> : null}
+        {items.length === 0 ? <EmptyState title="No notifications" description="New assignment, workflow, service, and upload events will appear here." /> : null}
 
         <Card className="overflow-hidden">
           <div className="grid gap-3 p-3 md:hidden">
-            {paged.map((item) => (
+            {items.map((item) => (
               <div key={item.id} className="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/70">
                 <p className="text-sm font-semibold text-zinc-950 dark:text-zinc-100">{item.title}</p>
                 {item.body ? <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{item.body}</p> : null}
-                <p className="mt-1 text-xs text-zinc-500">{relativeGroup(item.createdAt)} • {new Date(item.createdAt).toLocaleString()}</p>
+                <p className="mt-1 text-xs text-zinc-500">{relativeGroup(item.createdAt)} - {new Date(item.createdAt).toLocaleString()}</p>
                 <div className="mt-2 flex items-center gap-3">
                   {item.linkHref ? <Link href={item.linkHref} className="text-sm font-medium underline underline-offset-4">Open</Link> : null}
                   {!item.isRead ? <button type="button" onClick={() => void markRead(item.id)} className="text-sm text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-100">Mark read</button> : <span className="text-xs text-zinc-500">Read</span>}
@@ -103,7 +133,7 @@ export function NotificationsPageClient() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {paged.map((item) => (
+                {items.map((item) => (
                   <tr key={item.id} className="bg-white transition-all duration-300 ease-out hover:bg-zinc-50/80 dark:bg-zinc-950/20 dark:hover:bg-zinc-900/60">
                     <td className="px-4 py-3 align-middle text-zinc-900 dark:text-zinc-100">{item.title}</td>
                     <td className="px-4 py-3 align-middle text-zinc-700 dark:text-zinc-300">{item.body ?? "-"}</td>
@@ -131,7 +161,7 @@ export function NotificationsPageClient() {
               </tbody>
             </table>
           </div>
-          <TablePagination pathname={pathname} searchParams={searchParamRecord} page={Math.min(paging.page, totalPages)} pageSize={paging.pageSize} totalPages={totalPages} totalCount={filtered.length} />
+          <TablePagination pathname="/notifications" searchParams={paramsRecord} page={page} pageSize={pageSize} totalPages={totalPages} totalCount={totalCount} />
         </Card>
       </div>
     </main>
