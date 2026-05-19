@@ -5,9 +5,8 @@
 node_modules
 dist
 out
-.env
-.env.local
 .env.*.local
 coverage
 *.tsbuildinfo
 cloudflare-env.d.ts
+config.bat

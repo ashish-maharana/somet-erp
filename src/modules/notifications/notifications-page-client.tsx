@@ -12,15 +12,30 @@ import type { NotificationItem } from "@/types/erp";
 
 type FilterMode = "unread" | "all";
 
+const dtf = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: true
+});
+
 function relativeGroup(dateISO: string) {
   const created = new Date(dateISO);
   const now = new Date();
-  const startNow = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startCreated = new Date(created.getFullYear(), created.getMonth(), created.getDate()).getTime();
+  const startNow = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const startCreated = Date.UTC(created.getUTCFullYear(), created.getUTCMonth(), created.getUTCDate());
   const daysDiff = Math.floor((startNow - startCreated) / 86400000);
   if (daysDiff <= 0) return "Today";
   if (daysDiff === 1) return "Yesterday";
   return "Earlier";
+}
+
+function formatTimestamp(dateISO: string) {
+  return dtf.format(new Date(dateISO));
 }
 
 export function NotificationsPageClient({
@@ -113,7 +128,7 @@ export function NotificationsPageClient({
               <div key={item.id} className="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/70">
                 <p className="text-sm font-semibold text-zinc-950 dark:text-zinc-100">{item.title}</p>
                 {item.body ? <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{item.body}</p> : null}
-                <p className="mt-1 text-xs text-zinc-500">{relativeGroup(item.createdAt)} - {new Date(item.createdAt).toLocaleString()}</p>
+                <p className="mt-1 text-xs text-zinc-500">{relativeGroup(item.createdAt)} - {formatTimestamp(item.createdAt)}</p>
                 <div className="mt-2 flex items-center gap-3">
                   {item.linkHref ? <Link href={item.linkHref} className="text-sm font-medium underline underline-offset-4">Open</Link> : null}
                   {!item.isRead ? <button type="button" onClick={() => void markRead(item.id)} className="text-sm text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-100">Mark read</button> : <span className="text-xs text-zinc-500">Read</span>}
@@ -139,7 +154,7 @@ export function NotificationsPageClient({
                     <td className="px-4 py-3 align-middle text-zinc-700 dark:text-zinc-300">{item.body ?? "-"}</td>
                     <td className="px-4 py-3 align-middle text-zinc-600 dark:text-zinc-400">
                       <p>{relativeGroup(item.createdAt)}</p>
-                      <p className="text-xs">{new Date(item.createdAt).toLocaleString()}</p>
+                      <p className="text-xs">{formatTimestamp(item.createdAt)}</p>
                     </td>
                     <td className="px-4 py-3 align-middle">
                       <span className={`inline-flex rounded-full border px-2 py-1 text-xs ${item.isRead ? "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400" : "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"}`}>
